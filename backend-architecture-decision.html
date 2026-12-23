@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sieve backend — decided architecture &amp; target hosting</title>
+  <style>
+    :root {
+      --ink: #141414;
+      --muted: #5c5c5c;
+      --line: #d9d9d9;
+      --paper: #f7f6f2;
+      --card: #ffffff;
+      --p0: #9b1c1c;
+      --p1: #9a4a12;
+      --p2: #6b5a00;
+      --ok: #1f5c3a;
+      --accent: #1a3a4a;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 16px/1.5 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    }
+    header.mast {
+      border-bottom: 1px solid var(--line);
+      background: var(--card);
+      padding: 28px 32px 22px;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px 72px; }
+    .kicker {
+      font: 11px/1.3 ui-sans-serif, system-ui, sans-serif;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    h1 { font-size: 2rem; font-weight: 600; letter-spacing: -0.02em; margin: 8px 0 6px; }
+    .meta { font: 13px/1.4 ui-sans-serif, system-ui, sans-serif; color: var(--muted); }
+    nav.toc {
+      display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 18px;
+      font: 13px/1.3 ui-sans-serif, system-ui, sans-serif;
+    }
+    nav.toc a { color: var(--accent); text-decoration: none; }
+    nav.toc a:hover { text-decoration: underline; }
+    section { padding: 36px 0 8px; border-top: 1px solid var(--line); margin-top: 28px; }
+    section:first-of-type { border-top: 0; margin-top: 8px; }
+    h2 { font-size: 1.35rem; font-weight: 600; margin: 0 0 12px; }
+    h3 {
+      font: 13px/1.3 ui-sans-serif, system-ui, sans-serif;
+      letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+      margin: 22px 0 10px;
+    }
+    p { margin: 0 0 12px; max-width: 72ch; }
+    .lede { font-size: 1.12rem; max-width: 68ch; }
+    .banner {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--ok);
+      padding: 14px 16px; margin: 16px 0 20px; max-width: 80ch;
+    }
+    .banner strong { font-weight: 650; }
+    .grid2 {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0 8px;
+    }
+    @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      padding: 14px 16px 16px;
+    }
+    .panel h3 { margin-top: 0; }
+    .arch {
+      width: 100%;
+      background: var(--card);
+      border: 1px solid var(--line);
+      padding: 12px;
+      overflow-x: auto;
+    }
+    svg.diagram { width: 100%; height: auto; display: block; font-family: ui-sans-serif, system-ui, sans-serif; }
+    table {
+      width: 100%; border-collapse: collapse; background: var(--card);
+      font: 13.5px/1.4 ui-sans-serif, system-ui, sans-serif;
+      margin: 8px 0 16px;
+    }
+    th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+    th { font-weight: 600; color: var(--muted); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+    tr:last-child td { border-bottom: 0; }
+    ul.tight { margin: 0 0 12px; padding-left: 1.15em; max-width: 78ch; }
+    ul.tight li { margin: 0 0 6px; }
+    code {
+      font: 12.5px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      background: var(--card);
+      border: 1px solid var(--line);
+      padding: 1px 4px;
+    }
+    footer {
+      margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line);
+      font: 12px/1.4 ui-sans-serif, system-ui, sans-serif; color: var(--muted);
+    }
+    @media print {
+      body { background: #fff; }
+      header.mast, section { break-inside: avoid; }
+      nav.toc { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="mast">
+    <div class="wrap" style="padding-bottom:0">
+      <div class="kicker">Backend rewrite · decided architecture</div>
+      <h1>Decided architecture &amp; where it runs</h1>
+      <p class="meta">Decided 24 Sep 2025 in an architecture session. Companion to <em>backend-architecture.html</em> (contractor proposal) — kept in the same format for side-by-side comparison. Constraints: solo developer + coding agents, one month, production-ready with payments, minimal changes to the existing Next.js app and frontend.</p>
+      <nav class="toc">
+        <a href="#proposed">Decided architecture</a>
+        <a href="#security">Security spine</a>
+        <a href="#money">Money flows</a>
+        <a href="#ai">AI execution</a>
+        <a href="#hosting">Where it runs</a>
+        <a href="#migration">Build order &amp; migration</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap">
+
+    <section id="proposed">
+      <h2>Decided architecture</h2>
+      <p>One git repo, one Next.js app, one Vercel deploy target. The backend lives <em>inside</em> the app (ADR-0001): interactive mutations are thin <strong>Server Actions</strong>, webhooks and cron are <strong>route handlers</strong>. Both are controllers over a <strong>feature-sliced</strong> layer — each feature contains its own controllers → services → domain ← repositories, with a <code>shared/</code> core for cross-feature domain, auth, OCCC, Genkit and notifications. The existing Firestore schema is reused unchanged (ADR-0002); repositories are the only raw-document boundary.</p>
+      <div class="arch">
+        <svg class="diagram" viewBox="0 0 1000 640" role="img" aria-label="Decided architecture diagram">
+          <!-- Browser -->
+          <rect x="20" y="14" width="960" height="44" fill="#fff" stroke="#d9d9d9"/>
+          <text x="500" y="42" text-anchor="middle" font-size="13" fill="#141414">Browser — pages keep calling server actions (stable signatures); client SDK reads its own data</text>
+
+          <!-- Vercel app -->
+          <line x1="180" y1="58" x2="180" y2="86" stroke="#141414"/>
+          <line x1="820" y1="58" x2="820" y2="86" stroke="#141414"/>
+          <rect x="20" y="86" width="960" height="96" fill="#fff" stroke="#1f5c3a"/>
+          <text x="40" y="110" font-size="13" fill="#141414" font-weight="600">Vercel · one Next.js app (apps unchanged in spirit)</text>
+          <rect x="40" y="122" width="440" height="48" fill="#f7f6f2" stroke="#d9d9d9"/>
+          <text x="260" y="142" text-anchor="middle" font-size="12" fill="#141414">UI (React) — client SDK reads, own data only</text>
+          <text x="260" y="160" text-anchor="middle" font-size="11" fill="#5c5c5c">live views: onSnapshot · admin console: React Query</text>
+          <rect x="500" y="122" width="460" height="48" fill="#f7f6f2" stroke="#d9d9d9"/>
+          <text x="730" y="142" text-anchor="middle" font-size="12" fill="#141414">Thin controllers — no business logic</text>
+          <text x="730" y="160" text-anchor="middle" font-size="11" fill="#5c5c5c">Server Actions (interactive) · route handlers (webhooks, cron stub)</text>
+
+          <!-- features layer -->
+          <line x1="500" y1="182" x2="500" y2="212" stroke="#141414"/>
+          <rect x="20" y="212" width="960" height="110" fill="#fff" stroke="#1a3a4a"/>
+          <text x="40" y="236" font-size="13" fill="#141414" font-weight="600">features/ — one slice per flow, layers inside each</text>
+          <g font-size="11" fill="#141414">
+            <rect x="40" y="248" width="140" height="62" fill="#f7f6f2" stroke="#d9d9d9"/>
+            <text x="110" y="266" text-anchor="middle" font-weight="600">jobs</text>
+            <text x="110" y="282" text-anchor="middle">wizard · lifecycle</text>
+            <text x="110" y="298" text-anchor="middle">fee gate</text>
+
+            <rect x="190" y="248" width="140" height="62" fill="#f7f6f2" stroke="#d9d9d9"/>
+            <text x="260" y="266" text-anchor="middle" font-weight="600">applications</text>
+            <text x="260" y="282" text-anchor="middle">skill test</text>
+            <text x="260" y="298" text-anchor="middle">sanitization</text>
+
+            <rect x="340" y="248" width="140" height="62" fill="#f7f6f2" stroke="#d9d9d9"/>
+            <text x="410" y="266" text-anchor="middle" font-weight="600">reviews</text>
+            <text x="410" y="282" text-anchor="middle">assignments</text>
+            <text x="410" y="298" text-anchor="middle">OCCC · shortlist</text>
+
+            <rect x="490" y="248" width="140" height="62" fill="#f7f6f2" stroke="#d9d9d9"/>
+            <text x="560" y="266" text-anchor="middle" font-weight="600">payments</text>
+            <text x="560" y="282" text-anchor="middle">transactions</text>
+            <text x="560" y="298" text-anchor="middle">wallets · payouts</text>
+
+            <rect x="640" y="248" width="140" height="62" fill="#f7f6f2" stroke="#d9d9d9"/>
+            <text x="710" y="266" text-anchor="middle" font-weight="600">users</text>
+            <text x="710" y="282" text-anchor="middle">onboarding</text>
+            <text x="710" y="298" text-anchor="middle">roles</text>
+
+            <rect x="790" y="248" width="170" height="62" fill="#f7f6f2" stroke="#d9d9d9"/>
+            <text x="875" y="266" text-anchor="middle" font-weight="600">admin</text>
+            <text x="875" y="282" text-anchor="middle">console services</text>
+            <text x="875" y="298" text-anchor="middle">React Query pages</text>
+          </g>
+          <text x="500" y="316" text-anchor="middle" font-size="11" fill="#5c5c5c">inside every feature: controllers → services (constructor-injected) → domain ← repositories · cross-feature: service APIs only, never repositories</text>
+
+          <!-- shared -->
+          <line x1="500" y1="322" x2="500" y2="352" stroke="#141414"/>
+          <rect x="20" y="352" width="960" height="74" fill="#fff" stroke="#1a3a4a"/>
+          <text x="40" y="376" font-size="13" fill="#141414" font-weight="600">shared/ — cross-feature core (pure where possible)</text>
+          <text x="40" y="398" font-size="11.5" fill="#141414">Auth Principal (verified token → uid, roles, isAdmin) · state machines: Job / Application / ReviewAssignment / Transaction</text>
+          <text x="40" y="414" font-size="11.5" fill="#141414">OCCC concordance math (ported pure lib) · Genkit instance + flow helpers · Notification service (OneSignal) · domain models</text>
+
+          <!-- adapters -->
+          <line x1="180" y1="426" x2="180" y2="456" stroke="#141414"/>
+          <line x1="500" y1="426" x2="500" y2="456" stroke="#141414"/>
+          <line x1="820" y1="426" x2="820" y2="456" stroke="#141414"/>
+          <rect x="20" y="456" width="460" height="70" fill="#fff" stroke="#d9d9d9"/>
+          <text x="250" y="480" text-anchor="middle" font-size="12" fill="#141414">Repositories — Admin SDK only (raw-doc boundary)</text>
+          <text x="250" y="498" text-anchor="middle" font-size="11" fill="#5c5c5c">named queries · doc→domain mapping · service-owned transactions/batches</text>
+          <rect x="500" y="456" width="480" height="70" fill="#fff" stroke="#d9d9d9"/>
+          <text x="740" y="480" text-anchor="middle" font-size="12" fill="#141414">External adapters</text>
+          <text x="740" y="498" text-anchor="middle" font-size="11" fill="#5c5c5c">PaymentProvider (Stripe · PayPal) · OneSignal · LLM providers (Genkit)</text>
+
+          <!-- Firebase GCP side -->
+          <line x1="820" y1="526" x2="820" y2="556" stroke="#141414"/>
+          <rect x="500" y="556" width="480" height="70" fill="#fff" stroke="#1a3a4a"/>
+          <text x="740" y="580" text-anchor="middle" font-size="12" fill="#141414" font-weight="600">Firebase GCP · Cloud Functions (2nd gen, TS)</text>
+          <text x="740" y="598" text-anchor="middle" font-size="11" fill="#5c5c5c">aiJobs outbox — Firestore onCreate trigger</text>
+          <text x="740" y="614" text-anchor="middle" font-size="11" fill="#5c5c5c">scheduled sweeps: reviewer deadlines, maintenance</text>
+          <rect x="20" y="556" width="460" height="70" fill="#f7f6f2" stroke="#d9d9d9" stroke-dasharray="5 4"/>
+          <text x="250" y="580" text-anchor="middle" font-size="12" fill="#5c5c5c">later (not month one): Cloud Run · apps/api</text>
+          <text x="250" y="598" text-anchor="middle" font-size="11" fill="#5c5c5c">extraction of the same feature modules when webhook</text>
+          <text x="250" y="614" text-anchor="middle" font-size="11" fill="#5c5c5c">volume / long-running work / cadence demands it</text>
+        </svg>
+      </div>
+
+      <h3>Mapping to your Flutter mental model</h3>
+      <table>
+        <thead><tr><th>Flutter model</th><th>Here</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td>presentation (UI + controllers)</td><td>Next.js pages + thin Server Actions / route handlers</td><td>action signatures stay stable — pages never change during the rewrite</td></tr>
+          <tr><td>application (services)</td><td><code>features/*/…service.ts</code>, constructor-injected</td><td>owns rules + multi-doc transactions; takes the <code>Principal</code></td></tr>
+          <tr><td>domain (models)</td><td>feature domain + <code>shared/</code>: pure models, 4 state machines, OCCC</td><td>no Firebase, no HTTP, no LLM imports — exhaustively unit-tested</td></tr>
+          <tr><td>data (repositories, data sources)</td><td>feature repositories over Admin SDK + provider adapters</td><td>the "ports" in the contractor doc = your repository interfaces</td></tr>
+          <tr><td>Riverpod (DI + state)</td><td>plain TS modules (server) · React Query + onSnapshot (client)</td><td>no DI container; fakes injected in tests</td></tr>
+        </tbody>
+      </table>
+
+      <div class="grid2">
+        <div class="panel">
+          <h3>Do now</h3>
+          <ul class="tight">
+            <li>Identity only from <code>verifyIdToken</code> — never a client-asserted <code>userId</code>.</li>
+            <li><code>admin</code> custom claim gates the console; app roles as a <code>roles</code> array in the users doc.</li>
+            <li>Deny-by-default Firestore rules in git; browser reads only its own data.</li>
+            <li>Money advances only via signature-verified provider webhooks.</li>
+            <li>Status changes only through the domain state machines.</li>
+            <li>One feature slice = one swappable unit; old code deleted per swap.</li>
+            <li>Vitest: state-machine + service tests, emulator golden path, dev-env smoke test.</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>Not in month one</h3>
+          <ul class="tight">
+            <li>Separate API repo/service, Cloud Run, second cloud.</li>
+            <li>Shadow AI panel (slot reserved: <code>aiJobs</code> outbox + domain room).</li>
+            <li>WebRTC calls; messaging is optional if time permits.</li>
+            <li>Blog, careers pages.</li>
+            <li>Schema redesign / data migration (additive fields only).</li>
+            <li>Runtime old-vs-new feature flags (the merge <em>is</em> the flag; one kill-switch allowed for the payments cutover).</li>
+            <li>React Query for existing client-facing pages (adopt where new code needs it).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="security">
+      <h2>Security spine</h2>
+      <p>Every controller resolves the caller through one shared service:</p>
+      <ul class="tight">
+        <li>Extract the Firebase ID token (session cookie for actions; webhook handlers use provider signatures instead).</li>
+        <li><code>adminAuth.verifyIdToken</code> → verified <code>uid</code> + claims.</li>
+        <li>Load the <code>users</code> doc once → <code>Principal { uid, roles, isAdmin }</code>.</li>
+        <li>Services take the <code>Principal</code> and <em>are</em> the authorization boundary (Admin SDK repositories are unrestricted by design).</li>
+      </ul>
+      <p>Consequence of the old code being replaced: signatures like <code>initializeTest(userId, jobId)</code> become <code>initializeTest(jobId)</code> — identity comes from the verified token, full stop.</p>
+    </section>
+
+    <section id="money">
+      <h2>Money flows</h2>
+      <p>Fixes the current gap where payment state was recorded by the client arriving at a "success" page (and PayPal hard-coded to Sandbox):</p>
+      <ul class="tight">
+        <li><strong>Intent, server-side:</strong> starting checkout computes the fee from domain rules (never a client-supplied amount) and creates a <code>pending</code> Transaction with the provider session/order ID.</li>
+        <li><strong>Completion, webhook-only:</strong> <code>/api/payments/stripe</code> (<code>constructEvent</code>) and <code>/api/payments/paypal</code> (cert header + fetch-verify) call one path — <code>transactionService.applyProviderEvent</code> — the only route to <code>succeeded</code>.</li>
+        <li><strong>Idempotent by construction:</strong> provider event ID stored; replays no-op on terminal state (state machine makes <code>succeeded → succeeded</code> legal, <code>failed → succeeded</code> illegal).</li>
+        <li><strong>Job publication gated on <code>succeeded</code></strong>; success pages only <em>read</em> status. Wallets and payouts stay Stripe Connect; transfer events follow the same webhook rule.</li>
+        <li>Both providers behind one <code>PaymentProvider</code> abstraction; <strong>cut PayPal first</strong> if the month slips.</li>
+      </ul>
+    </section>
+
+    <section id="ai">
+      <h2>AI execution (two tiers, ADR-0003)</h2>
+      <p>With Shadow AI cut, remaining AI is short, request-scoped: CV sanitization, bio generation, skill-test generation, reviewer matching, review processing.</p>
+      <table>
+        <thead><tr><th>Tier</th><th>Where it computes</th><th>When</th></tr></thead>
+        <tbody>
+          <tr><td><strong>1 — synchronous</strong></td><td>Inside the Vercel server action; Genkit flow awaited (per-flow timeout)</td><td>Default. Anything finishing in seconds where the user is present.</td></tr>
+          <tr><td><strong>2 — outbox</strong></td><td>Firebase Cloud Function (2nd gen), Firestore <code>onCreate</code> trigger on <code>aiJobs</code>; scheduled functions for deadline sweeps</td><td>Work that must survive the request, or that nobody is waiting on. Creating the <code>aiJobs</code> doc <em>is</em> the trigger — no polling, no claim races, no secret GET.</td></tr>
+        </tbody>
+      </table>
+      <p>Flows live in their owning feature, are pure (in → out, no DB access), and share one Genkit instance from <code>shared/ai</code>. If a single job exceeds a function ceiling, the outbox checkpoint-steps it — never a bigger server.</p>
+    </section>
+
+    <section id="hosting">
+      <h2>Where it runs</h2>
+      <p class="lede">Vercel stays the only web target; the Firebase GCP project (already in use) hosts the data, identity, and the new Cloud Functions. No second cloud in month one — Cloud Run appears only as the documented extraction target for a future <code>apps/api</code>.</p>
+      <div class="banner">
+        <strong>One deploy target, two Firebase projects.</strong> <code>sieve-dev</code> and <code>sieve-prod</code>; one Vercel project with branch-bound environment variables: <code>dev</code> branch → dev Firebase + Stripe test mode + PayPal sandbox; <code>main</code> → prod. Dev data seeded by an idempotent script. PR previews default to the dev environment, so nothing can touch prod data.
+      </div>
+      <div class="arch">
+        <svg class="diagram" viewBox="0 0 1000 470" role="img" aria-label="Where things run diagram">
+          <rect x="20" y="14" width="960" height="44" fill="#fff" stroke="#d9d9d9"/>
+          <text x="500" y="42" text-anchor="middle" font-size="13" fill="#141414">Browser</text>
+
+          <line x1="250" y1="58" x2="250" y2="92" stroke="#141414"/>
+          <line x1="750" y1="58" x2="750" y2="92" stroke="#141414"/>
+
+          <rect x="40" y="92" width="420" height="96" fill="#fff" stroke="#1f5c3a"/>
+          <text x="250" y="116" text-anchor="middle" font-size="13" fill="#141414" font-weight="600">Vercel · Next.js app</text>
+          <text x="250" y="136" text-anchor="middle" font-size="11" fill="#5c5c5c">UI · Server Actions · route handlers</text>
+          <text x="250" y="154" text-anchor="middle" font-size="11" fill="#5c5c5c">tier-1 Genkit calls run here</text>
+          <text x="250" y="172" text-anchor="middle" font-size="11" fill="#5c5c5c">dev branch + PR previews → dev Firebase only</text>
+
+          <rect x="540" y="92" width="420" height="96" fill="#fff" stroke="#1a3a4a"/>
+          <text x="750" y="116" text-anchor="middle" font-size="13" fill="#141414" font-weight="600">Firebase GCP · Cloud Functions (2nd gen, TS)</text>
+          <text x="750" y="136" text-anchor="middle" font-size="11" fill="#5c5c5c">aiJobs: Firestore onCreate trigger</text>
+          <text x="750" y="154" text-anchor="middle" font-size="11" fill="#5c5c5c">scheduled: reviewer deadlines, maintenance</text>
+          <text x="750" y="172" text-anchor="middle" font-size="11" fill="#5c5c5c">imports the same shared feature code</text>
+
+          <line x1="250" y1="188" x2="250" y2="228" stroke="#141414"/>
+          <line x1="750" y1="188" x2="750" y2="228" stroke="#141414"/>
+          <line x1="250" y1="228" x2="750" y2="228" stroke="#141414"/>
+          <line x1="500" y1="228" x2="500" y2="252" stroke="#141414"/>
+
+          <rect x="40" y="252" width="920" height="64" fill="#fff" stroke="#d9d9d9"/>
+          <text x="500" y="278" text-anchor="middle" font-size="13" fill="#141414">Firebase projects: sieve-dev · sieve-prod</text>
+          <text x="500" y="298" text-anchor="middle" font-size="11" fill="#5c5c5c">Auth · Firestore (deny-by-default rules) · Storage · secrets — client reads own data, privileged writes server-side only</text>
+
+          <rect x="40" y="340" width="440" height="52" fill="#fff" stroke="#d9d9d9"/>
+          <text x="260" y="362" text-anchor="middle" font-size="12" fill="#141414">Stripe / PayPal webhooks → Vercel route handlers</text>
+          <text x="260" y="380" text-anchor="middle" font-size="11" fill="#5c5c5c">signature-verified · only path to Transaction.succeeded</text>
+
+          <rect x="520" y="340" width="440" height="52" fill="#fff" stroke="#d9d9d9"/>
+          <text x="740" y="362" text-anchor="middle" font-size="12" fill="#141414">LLM providers (Gemini, Claude, …) via Genkit</text>
+          <text x="740" y="380" text-anchor="middle" font-size="11" fill="#5c5c5c">called from Vercel (tier 1) and Cloud Functions (tier 2) · OneSignal for email/push</text>
+
+          <rect x="40" y="412" width="920" height="44" fill="#f7f6f2" stroke="#d9d9d9" stroke-dasharray="5 4"/>
+          <text x="500" y="440" text-anchor="middle" font-size="12" fill="#5c5c5c">later, when apps/api exists: Cloud Run (extraction, same modules) — not month one</text>
+        </svg>
+      </div>
+      <table>
+        <thead><tr><th>Piece</th><th>Decision</th><th>Not</th></tr></thead>
+        <tbody>
+          <tr><td>UI + interactive backend</td><td>Vercel · one Next.js app</td><td>NestJS service, second repo, Firebase App Hosting</td></tr>
+          <tr><td>Webhooks + cron surface</td><td>Vercel route handlers</td><td>Public GET cron, client-driven payment completion</td></tr>
+          <tr><td>Background AI + scheduled work</td><td>Firebase Cloud Functions (Firestore + scheduled triggers)</td><td>Fire-and-forget promises in server actions, cron-polling on Hobby 10s</td></tr>
+          <tr><td>Identity / DB / files</td><td>Firebase Auth, Firestore, Storage — existing schema</td><td>Schema redesign, data migration, RDS/DynamoDB</td></tr>
+          <tr><td>Money</td><td>Webhook-only, idempotent, server-computed amounts</td><td>Success-page completion, client-supplied amounts</td></tr>
+          <tr><td>Environments</td><td>Two Firebase projects; branch-bound Vercel envs</td><td>Shared Auth/Firestore between dev and prod, Stripe live keys in dev</td></tr>
+          <tr><td>Email/push</td><td>OneSignal (kept)</td><td>—</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="migration">
+      <h2>Build order &amp; migration</h2>
+      <p>Single deploy target; every step leaves the app deployable. Pages never change — action signatures stay stable and old implementation bodies are deleted the day their replacement ships.</p>
+      <table>
+        <thead><tr><th>#</th><th>Step</th><th>Why this order</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>Foundation: <code>shared/</code> (Principal, state machines, OCCC, notifications), deny-by-default rules, dev/prod envs, seed script</td><td>No user-visible change; everything else builds on it</td></tr>
+          <tr><td>2</td><td>Payments: transactions, webhook handlers, commitment fee, wallets</td><td>Highest-risk production surface first — ~3 weeks to shake out webhook edge cases in test mode</td></tr>
+          <tr><td>3</td><td>Jobs: wizard → pending-fee → published on <code>succeeded</code></td><td>First flow that exercises payments end-to-end</td></tr>
+          <tr><td>4</td><td>Applications: sanitization/bio, skill test, review pool</td><td>Feeds the review pipeline</td></tr>
+          <tr><td>5</td><td>Reviews: assignments, blind scoring, OCCC, shortlist, deadline sweeps, payouts</td><td>The Sieve core, completed last of the pipeline</td></tr>
+          <tr><td>6</td><td>Admin dashboard (React Query)</td><td>Reads everything — built once every collection has its canonical repository</td></tr>
+          <tr><td>7</td><td>Deletion pass, feature-by-feature (not day 29)</td><td>Old code dies as its replacement lands</td></tr>
+        </tbody>
+      </table>
+      <p><strong>Agent merge gate:</strong> no feature swap merges without the feature's domain + service tests green and the emulator golden-path suite green. Messaging is the optional extra if the month has slack; Shadow AI, WebRTC, blog and careers are out.</p>
+    </section>
+
+    <footer>
+      Decided in an architecture session, 24 Sep 2025. Source of record: <code>CONTEXT.md</code>, <code>docs/adr/0001</code> (backend inside Next.js), <code>docs/adr/0002</code> (reuse Firestore schema), <code>docs/adr/0003</code> (two-tier execution). Compare against <em>backend-architecture.html</em> (contractor proposal).
+    </footer>
+  </div>
+</body>
+</html>

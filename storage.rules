@@ -1,0 +1,10 @@
+rules_version = '2';
+
+// The browser has no access to Storage (ADR-0007): uploads and downloads use signed URLs from the server.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

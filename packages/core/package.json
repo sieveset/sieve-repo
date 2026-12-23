@@ -1,0 +1,33 @@
+{
+  "name": "@sieve/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./shared": "./src/shared/domain/index.ts",
+    "./payments": "./src/features/payments/index.ts",
+    "./jobs": "./src/features/jobs/index.ts",
+    "./applications": "./src/features/applications/index.ts",
+    "./reviews": "./src/features/reviews/index.ts",
+    "./delivery": "./src/features/delivery/index.ts",
+    "./users": "./src/features/users/index.ts",
+    "./infra/config": "./src/shared/infra/config/index.ts",
+    "./infra/firebase": "./src/shared/infra/firebase/index.ts",
+    "./infra/auth": "./src/shared/infra/auth/index.ts",
+    "./infra/controller": "./src/shared/infra/controller/index.ts",
+    "./infra/clock": "./src/shared/infra/clock/index.ts",
+    "./infra/ids": "./src/shared/infra/ids/index.ts",
+    "./infra/logger": "./src/shared/infra/logger/index.ts",
+    "./infra/notifications": "./src/shared/infra/notifications/index.ts",
+    "./infra/uow": "./src/shared/infra/uow/index.ts",
+    "./infra/persistence": "./src/shared/infra/persistence/index.ts",
+    "./infra/settings": "./src/shared/infra/settings/index.ts",
+    "./seed": "./src/seed/index.ts"
+  },
+  "dependencies": {
+    "@sieve/occc": "1.0.0",
+    "firebase-admin": "^13.0.2",
+    "uuid": "^11.0.5",
+    "zod": "^3.24.1"
+  }
+}

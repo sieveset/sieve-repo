@@ -1,0 +1,9 @@
+# Feature-first `@sieve/core` package beside the root Next app
+
+All backend code shared by Vercel and Cloud Functions lives in one npm-workspace package, `packages/core` (`@sieve/core`), organised **feature-first**: `src/features/<feature>/{domain,services,repositories}` plus `src/shared/{domain,infra}`. The ported OCCC library is its own package, `packages/occc` (`@sieve/occc`). The Next app stays at the repo root and keeps only pages and thin controllers (`src/app/actions/<feature>.ts`, route handlers); Cloud Functions (`functions/`) keep only thin triggers. Packages ship TypeScript source with no build step (Next `transpilePackages`, Vitest runs TS, Functions bundled with esbuild).
+
+**Why:** Cloud Functions must run the same services as Vercel (ADR-0003), so services cannot live inside the Next app; feature-first keeps each flow in one folder, which is how the rewrite is sliced and how an agent works on it. The one advantage of a separate layer-first `@sieve/domain` package — compiler-enforced purity — is kept by a second tsconfig (`tsconfig.domain.json`, `lib: ES2022`, `types: []`) covering only `**/domain/**`, plus lint rules.
+
+**Considered options:** layer-first packages (`@sieve/domain` + `@sieve/server`) — stronger package boundary but splits every feature across two packages; one package per feature — boundaries via package.json but six configs for agents to keep consistent; moving Next to `apps/web` — cleaner textbook monorepo but touches hundreds of files for no functional gain this month (can be done mechanically later).
+
+**Consequences:** boundaries are lint-enforced — cross-feature imports only via a feature's `index.ts`; domain-to-domain imports only along `shared ← jobs ← applications ← reviews ← delivery` and `payments ← shared`; services never touch another feature's repository. This supersedes the PRD's split of domain code between `shared/domain` and per-feature domains.

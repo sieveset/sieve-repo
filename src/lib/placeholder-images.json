@@ -1,0 +1,40 @@
+{
+  "placeholderImages": [
+    {
+      "id": "hero-shot-1",
+      "description": "Vetting Dashboard Screenshot",
+      "imageUrl": "/shot-1.png",
+      "imageHint": "dashboard vetting"
+    },
+    {
+      "id": "hero-shot-2",
+      "description": "Applicant List Screenshot",
+      "imageUrl": "/shot-2.png",
+      "imageHint": "applicant list"
+    },
+    {
+      "id": "hero-shot-3",
+      "description": "Analytics Overview Screenshot",
+      "imageUrl": "/shot-3.png",
+      "imageHint": "analytics data"
+    },
+    {
+      "id": "abstract-tech-1",
+      "description": "Abstract digital signal visualization",
+      "imageUrl": "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&q=80&w=1080",
+      "imageHint": "abstract tech"
+    },
+    {
+      "id": "abstract-data-1",
+      "description": "Abstract data network nodes",
+      "imageUrl": "https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&q=80&w=1080",
+      "imageHint": "data network"
+    },
+    {
+      "id": "abstract-arch-1",
+      "description": "Modern abstract architectural lines",
+      "imageUrl": "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&q=80&w=1080",
+      "imageHint": "modern architecture"
+    }
+  ]
+}

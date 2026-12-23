@@ -1,0 +1,62 @@
+name: backend-core
+
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Typecheck (occc, core, domain-only)
+        run: npm run typecheck:core
+      - name: Lint
+        run: npm run lint:core
+      - name: Lint ban tests (@vercel/*, client data SDKs)
+        run: npx vitest run --project tooling
+      - name: Format
+        run: npm run format:check:core
+      - name: OCCC port byte-identical (checksums)
+        run: npm run check:occc
+      - name: OCCC ported tests
+        run: npx vitest run --project occc
+      - name: App tests (src)
+        run: npx vitest run --project app
+      - name: Domain tests with 100% coverage
+        run: npm run test:coverage
+      - name: Mutation testing (>= 85%)
+        run: npm run test:mutation
+
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: firebase-tools version (emulator cache key)
+        id: firebase-tools
+        run: echo "version=$(node -p "require('firebase-tools/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ steps.firebase-tools.outputs.version }}
+      - name: Contract tests on the Auth, Firestore and Storage emulators
+        run: npm run test:emulator
+      - name: Seed twice (the second run must change nothing)
+        run: npm run test:seed

@@ -1,0 +1,137 @@
+rules_version = '2';
+
+// The browser's access to Firestore (ADR-0007). Anything without a block here is denied to everyone.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // The same check as requireAdmin: the claim and a verified email.
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.get('admin', false) == true
+        && request.auth.token.get('email_verified', false) == true;
+    }
+
+    function isUser(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // Documents the new repositories write carry schemaVersion (ADR-0006). No browser may change one.
+    function isLegacyShaped() {
+      return !('schemaVersion' in resource.data);
+    }
+
+    function changedFields() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // LEGACY — removed by issue 16
+    match /categories/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // LEGACY — removed by issue 16
+    match /testimonials/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // LEGACY — removed by issue 16
+    match /content/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // LEGACY — removed by issue 28
+    match /posts/{id} {
+      allow read: if resource.data.status == 'published' || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // LEGACY — removed by issue 04
+    match /transactions/{id} {
+      allow read: if isUser(resource.data.userId) || isAdmin();
+    }
+
+    // LEGACY — removed by issue 08
+    match /applications/{id} {
+      allow read: if isUser(resource.data.userId) || isAdmin();
+    }
+
+    // LEGACY — removed by issue 09
+    match /reviewAssignments/{id} {
+      allow read: if isUser(resource.data.reviewerId) || isAdmin();
+    }
+
+    // LEGACY — removed by issue 06, in the same change that writes the first new-shaped Job
+    match /jobs/{id} {
+      allow read: if resource.data.status == 'open' || isUser(resource.data.clientId) || isAdmin();
+      allow create: if isUser(request.resource.data.clientId)
+        && request.resource.data.status == 'draft'
+        && request.resource.data.keys().hasOnly(draftFields().concat(['clientId', 'status', 'slug', 'createdAt']))
+        && request.resource.data.title is string
+        && request.resource.data.createdAt is timestamp;
+      allow update: if isOwnDraft()
+        && changedFields().hasOnly(draftFields())
+        && request.resource.data.title is string;
+      allow delete: if isOwnDraft() || (isAdmin() && isLegacyShaped());
+
+      function draftFields() {
+        return ['title', 'categories', 'skills', 'scope', 'budget', 'description', 'attachmentName'];
+      }
+
+      function isOwnDraft() {
+        return isUser(resource.data.clientId) && resource.data.status == 'draft' && isLegacyShaped();
+      }
+    }
+
+    match /users/{uid} {
+      // LEGACY — removed by issue 28
+      allow get: if isUser(uid) || isAdmin();
+      allow list: if isAdmin();
+
+      // LEGACY — removed by issue 07, in the same change that writes the first new-shaped profile
+      allow create: if isUser(uid)
+        && request.resource.data.keys().hasOnly(profileFields().concat(['status']))
+        && request.resource.data.get('status', 'Pending') == 'Pending'
+        && hasListableTypes(request.resource.data);
+      allow update: if isLegacyShaped() && (
+        (isUser(uid) && hasListableTypes(request.resource.data) && (
+          changedFields().hasOnly(profileFields())
+          || (changedFields().hasOnly(profileFields().concat(['status'])) && startsReviewerApplication())
+        ))
+        || (isAdmin() && changedFields().hasOnly(['status']))
+      );
+      allow delete: if isAdmin() && isLegacyShaped();
+
+      // An allowlist: roles, reviewer, schemaVersion, money and the counters are only ever written by the server.
+      function profileFields() {
+        return ['uid', 'name', 'email', 'country', 'phone', 'userType', 'profileCompleted', 'createdAt',
+          'onboardingStep', 'profession', 'experienceLevel', 'serviceOfferings', 'skills', 'bio', 'languages',
+          'personalDetails', 'cv', 'portfolio', 'companyDetails', 'notificationSettings'];
+      }
+
+      // The admin lists read these from every user, so one value of the wrong type would break a whole list.
+      // They may be missing: onboarding saves a few fields at a time, and a Google account may have no name.
+      function hasListableTypes(data) {
+        return isTextOrUnset(data, 'name')
+          && isTextOrUnset(data, 'email')
+          && isTextOrUnset(data, 'userType')
+          && data.get('createdAt', request.time) is timestamp
+          && data.get('companyDetails', {}) is map
+          && isTextOrUnset(data.get('companyDetails', {}), 'name');
+      }
+
+      function isTextOrUnset(data, field) {
+        return data.get(field, null) == null || data[field] is string;
+      }
+
+      function startsReviewerApplication() {
+        return !('status' in resource.data) && request.resource.data.status == 'Pending';
+      }
+    }
+  }
+}

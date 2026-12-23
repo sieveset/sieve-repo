@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sieve backend — proposed architecture &amp; target hosting</title>
+  <style>
+    :root {
+      --ink: #141414;
+      --muted: #5c5c5c;
+      --line: #d9d9d9;
+      --paper: #f7f6f2;
+      --card: #ffffff;
+      --p0: #9b1c1c;
+      --p1: #9a4a12;
+      --p2: #6b5a00;
+      --ok: #1f5c3a;
+      --accent: #1a3a4a;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 16px/1.5 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    }
+    header.mast {
+      border-bottom: 1px solid var(--line);
+      background: var(--card);
+      padding: 28px 32px 22px;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px 72px; }
+    .kicker {
+      font: 11px/1.3 ui-sans-serif, system-ui, sans-serif;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    h1 {
+      font-size: 2rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin: 8px 0 6px;
+    }
+    .meta {
+      font: 13px/1.4 ui-sans-serif, system-ui, sans-serif;
+      color: var(--muted);
+    }
+    nav.toc {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      margin-top: 18px;
+      font: 13px/1.3 ui-sans-serif, system-ui, sans-serif;
+    }
+    nav.toc a { color: var(--accent); text-decoration: none; }
+    nav.toc a:hover { text-decoration: underline; }
+    section { padding: 36px 0 8px; border-top: 1px solid var(--line); margin-top: 28px; }
+    section:first-of-type { border-top: 0; margin-top: 8px; }
+    h2 {
+      font-size: 1.35rem;
+      font-weight: 600;
+      margin: 0 0 12px;
+    }
+    h3 {
+      font: 13px/1.3 ui-sans-serif, system-ui, sans-serif;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 22px 0 10px;
+    }
+    p { margin: 0 0 12px; max-width: 72ch; }
+    .lede { font-size: 1.12rem; max-width: 68ch; }
+    .banner {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--p0);
+      padding: 14px 16px;
+      margin: 16px 0 20px;
+      max-width: 80ch;
+    }
+    .banner strong { font-weight: 650; }
+    .grid2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin: 16px 0 8px;
+    }
+    @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      padding: 14px 16px 16px;
+    }
+    .panel h3 { margin-top: 0; }
+    .arch {
+      width: 100%;
+      background: var(--card);
+      border: 1px solid var(--line);
+      padding: 12px;
+      overflow-x: auto;
+    }
+    svg.diagram { width: 100%; height: auto; display: block; font-family: ui-sans-serif, system-ui, sans-serif; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--card);
+      font: 13.5px/1.4 ui-sans-serif, system-ui, sans-serif;
+      margin: 8px 0 16px;
+    }
+    th, td {
+      text-align: left;
+      vertical-align: top;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--line);
+    }
+    th {
+      font-weight: 600;
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    tr:last-child td { border-bottom: 0; }
+    a.issue { color: var(--accent); text-decoration: none; }
+    a.issue:hover { text-decoration: underline; }
+    ul.tight { margin: 0 0 12px; padding-left: 1.15em; max-width: 78ch; }
+    ul.tight li { margin: 0 0 6px; }
+    code {
+      font: 12.5px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      background: var(--card);
+      border: 1px solid var(--line);
+      padding: 1px 4px;
+    }
+    footer {
+      margin-top: 40px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      font: 12px/1.4 ui-sans-serif, system-ui, sans-serif;
+      color: var(--muted);
+    }
+    @media print {
+      body { background: #fff; }
+      header.mast, section { break-inside: avoid; }
+      nav.toc { display: none; }
+      a.issue { color: inherit; text-decoration: none; }
+      a.issue::after { content: " (" attr(href) ")"; font-size: 10px; color: #555; }
+    }
+  </style>
+</head>
+<body>
+  <header class="mast">
+    <div class="wrap" style="padding-bottom:0">
+      <div class="kicker">Backend rewrite · contract · extracted from preflight</div>
+      <h1>Proposed architecture &amp; target hosting</h1>
+      <p class="meta">Extracted from <em>architecture-preflight-updated.html</em> (28 Aug 2026). This is the contract for the backend rewrite; the old code is being deprecated, not refactored.</p>
+      <nav class="toc">
+        <a href="#proposed">Proposed architecture</a>
+        <a href="#hosting">Where it runs (target)</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <section id="proposed">
+      <h2>Proposed architecture</h2>
+      <p>One git repo (monorepo), not extra remotes. Packages first. Firebase stays as today's persistence and login, behind ports so Web3 can replace identity and ledger later. Do not split GitHub repos until <code>apps/api</code> exists and deploys on its own cadence. Hosting for that split is in <a href="#hosting">Where it runs</a>.</p>
+      <div class="arch">
+        <svg class="diagram" viewBox="0 0 980 430" role="img" aria-label="Proposed architecture diagram">
+          <rect x="20" y="18" width="300" height="70" fill="#fff" stroke="#1f5c3a"/>
+          <text x="170" y="46" text-anchor="middle" font-size="13" fill="#141414">apps/web</text>
+          <text x="170" y="66" text-anchor="middle" font-size="11" fill="#5c5c5c">UI only · HTTP · no privileged writes</text>
+
+          <rect x="340" y="18" width="300" height="70" fill="#fff" stroke="#1f5c3a"/>
+          <text x="490" y="46" text-anchor="middle" font-size="13" fill="#141414">apps/api</text>
+          <text x="490" y="66" text-anchor="middle" font-size="11" fill="#5c5c5c">use-cases · authz · webhooks · Admin SDK</text>
+
+          <rect x="660" y="18" width="300" height="70" fill="#fff" stroke="#1a3a4a"/>
+          <text x="810" y="46" text-anchor="middle" font-size="13" fill="#141414">packages/ai worker</text>
+          <text x="810" y="66" text-anchor="middle" font-size="11" fill="#5c5c5c">Genkit panel · no UI imports</text>
+
+          <line x1="170" y1="88" x2="170" y2="118" stroke="#141414"/>
+          <line x1="490" y1="88" x2="490" y2="118" stroke="#141414"/>
+          <line x1="810" y1="88" x2="810" y2="148" stroke="#141414"/>
+          <line x1="170" y1="118" x2="490" y2="118" stroke="#141414"/>
+          <line x1="330" y1="118" x2="330" y2="148" stroke="#141414"/>
+
+          <rect x="40" y="148" width="900" height="78" fill="#fff" stroke="#1a3a4a"/>
+          <text x="490" y="174" text-anchor="middle" font-size="13" fill="#141414">packages/domain</text>
+          <text x="490" y="196" text-anchor="middle" font-size="11" fill="#5c5c5c">Job state machine · fees · roles · OCCC thresholds · Zod types · no Firebase imports</text>
+          <text x="490" y="212" text-anchor="middle" font-size="11" fill="#5c5c5c">packages/occc — pure concordance math (already in src/lib/occc_js)</text>
+
+          <line x1="200" y1="226" x2="200" y2="258" stroke="#141414"/>
+          <line x1="490" y1="226" x2="490" y2="258" stroke="#141414"/>
+          <line x1="780" y1="226" x2="780" y2="258" stroke="#141414"/>
+
+          <rect x="40" y="258" width="280" height="72" fill="#fff" stroke="#1f5c3a"/>
+          <text x="180" y="286" text-anchor="middle" font-size="12" fill="#141414">IdentityPort</text>
+          <text x="180" y="306" text-anchor="middle" font-size="11" fill="#5c5c5c">now: Firebase ID token</text>
+          <text x="180" y="322" text-anchor="middle" font-size="11" fill="#5c5c5c">later: SIWE / wallet</text>
+
+          <rect x="350" y="258" width="280" height="72" fill="#fff" stroke="#1f5c3a"/>
+          <text x="490" y="286" text-anchor="middle" font-size="12" fill="#141414">LedgerPort</text>
+          <text x="490" y="306" text-anchor="middle" font-size="11" fill="#5c5c5c">now: Stripe/PayPal webhooks</text>
+          <text x="490" y="322" text-anchor="middle" font-size="11" fill="#5c5c5c">later: escrow / Prime</text>
+
+          <rect x="660" y="258" width="280" height="72" fill="#fff" stroke="#1f5c3a"/>
+          <text x="800" y="286" text-anchor="middle" font-size="12" fill="#141414">ReputationPort</text>
+          <text x="800" y="306" text-anchor="middle" font-size="11" fill="#5c5c5c">now: signed OCCC records</text>
+          <text x="800" y="322" text-anchor="middle" font-size="11" fill="#5c5c5c">later: portable attestation</text>
+
+          <line x1="490" y1="330" x2="490" y2="356" stroke="#141414"/>
+          <rect x="200" y="356" width="580" height="52" fill="#fff" stroke="#d9d9d9"/>
+          <text x="490" y="378" text-anchor="middle" font-size="12" fill="#141414">Adapters: Firebase Auth/Admin + rules deny-by-default</text>
+          <text x="490" y="394" text-anchor="middle" font-size="11" fill="#5c5c5c">Client reads only · privileged writes only from apps/api</text>
+        </svg>
+      </div>
+      <div class="grid2">
+        <div class="panel">
+          <h3>Do now</h3>
+          <ul class="tight">
+            <li>Rules in git, deny privileged client writes.</li>
+            <li>Admin SDK + verified token on every mutation.</li>
+            <li>Money only via payment webhooks.</li>
+            <li>Real IAM (disable Auth, claims, audit), not a users table in the browser.</li>
+            <li>One app shell; one onboarding config by role.</li>
+            <li>Identity / ledger / reputation ports even while adapters are Firebase.</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>Do not do yet</h3>
+          <ul class="tight">
+            <li>Four GitHub remotes (web / api / ai / occc).</li>
+            <li>Connect Wallet on the current pages.</li>
+            <li>A visual redesign before money leaves the browser.</li>
+            <li>A fourth copy of client/layout.tsx.</li>
+            <li>Trusting userId from the request body &ldquo;just this once.&rdquo;</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="hosting">
+      <h2>Where it runs (target)</h2>
+      <p class="lede">Code layers are not hosting. Decision: Vercel for the UI, Google Cloud Run for the API and AI worker (same project as Firebase), Firebase for identity and data. AWS is out for core Sieve.</p>
+      <div class="banner">
+        <strong>Do not stand up a second cloud until there is an API to put on it.</strong> Today one Next.js app on Vercel talks to Firebase. Cloud Run starts when <code>apps/api</code> exists and takes webhooks. Empty AWS/GCP folders are not a backend.
+      </div>
+
+      <div class="arch">
+        <svg class="diagram" viewBox="0 0 980 360" role="img" aria-label="Target hosting diagram">
+          <rect x="20" y="18" width="940" height="44" fill="#fff" stroke="#d9d9d9"/>
+          <text x="490" y="46" text-anchor="middle" font-size="13" fill="#141414">Browser</text>
+
+          <line x1="170" y1="62" x2="170" y2="88" stroke="#141414"/>
+          <rect x="20" y="88" width="300" height="70" fill="#fff" stroke="#1f5c3a"/>
+          <text x="170" y="116" text-anchor="middle" font-size="13" fill="#141414">Vercel · apps/web</text>
+          <text x="170" y="136" text-anchor="middle" font-size="11" fill="#5c5c5c">UI · HTTP · no privileged writes</text>
+
+          <line x1="170" y1="158" x2="170" y2="178" stroke="#141414"/>
+          <line x1="170" y1="178" x2="490" y2="178" stroke="#141414"/>
+          <line x1="490" y1="158" x2="490" y2="178" stroke="#141414"/>
+
+          <rect x="340" y="88" width="300" height="70" fill="#fff" stroke="#1f5c3a"/>
+          <text x="490" y="116" text-anchor="middle" font-size="13" fill="#141414">Cloud Run · apps/api</text>
+          <text x="490" y="136" text-anchor="middle" font-size="11" fill="#5c5c5c">Admin SDK · webhooks · cron</text>
+
+          <rect x="660" y="88" width="300" height="70" fill="#fff" stroke="#1a3a4a"/>
+          <text x="810" y="116" text-anchor="middle" font-size="13" fill="#141414">Cloud Run · AI worker</text>
+          <text x="810" y="136" text-anchor="middle" font-size="11" fill="#5c5c5c">Genkit · same GCP project</text>
+
+          <line x1="490" y1="158" x2="490" y2="198" stroke="#141414"/>
+          <line x1="810" y1="158" x2="810" y2="198" stroke="#141414"/>
+          <line x1="490" y1="198" x2="810" y2="198" stroke="#141414"/>
+          <line x1="650" y1="198" x2="650" y2="218" stroke="#141414"/>
+
+          <rect x="40" y="218" width="900" height="56" fill="#fff" stroke="#d9d9d9"/>
+          <text x="490" y="242" text-anchor="middle" font-size="13" fill="#141414">Firebase GCP project · Auth · Firestore · Storage · RTDB · Secret Manager</text>
+          <text x="490" y="260" text-anchor="middle" font-size="11" fill="#5c5c5c">Cloud Scheduler → API · client reads only · privileged writes from Cloud Run</text>
+
+          <rect x="40" y="290" width="440" height="50" fill="#fff" stroke="#d9d9d9"/>
+          <text x="260" y="320" text-anchor="middle" font-size="12" fill="#141414">Stripe / PayPal webhooks → Cloud Run</text>
+
+          <rect x="500" y="290" width="440" height="50" fill="#fff" stroke="#d9d9d9"/>
+          <text x="720" y="320" text-anchor="middle" font-size="12" fill="#141414">Gemini · OneSignal · (later: chain via ports)</text>
+        </svg>
+      </div>
+
+      <table>
+        <thead>
+          <tr><th>Piece</th><th>Target</th><th>Not</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>UI</td><td>Vercel · <code>apps/web</code></td><td>Firebase App Hosting, AWS Amplify</td></tr>
+          <tr><td>API</td><td>Cloud Run in the Firebase GCP project · <code>apps/api</code></td><td>AWS Lambda / ECS, Cloud Functions as the API</td></tr>
+          <tr><td>AI</td><td>Cloud Run job/service, same project</td><td>SageMaker, inlining flows in <code>page.tsx</code></td></tr>
+          <tr><td>Identity / DB / files</td><td>Firebase Auth, Firestore, Storage, RTDB — same, behind ports</td><td>RDS, DynamoDB, a second user store</td></tr>
+          <tr><td>Money</td><td>Webhooks to Cloud Run</td><td>Query-param credits, AWS Payments</td></tr>
+          <tr><td>Cron</td><td>Cloud Scheduler → API with a secret</td><td>Leaving GET cron public</td></tr>
+          <tr><td>Email</td><td>OneSignal</td><td>—</td></tr>
+        </tbody>
+      </table>
+      <div class="grid2">
+        <div class="panel">
+          <h3>Why Cloud Run, not AWS</h3>
+          <ul class="tight">
+            <li>Firebase already is Google Cloud. Admin SDK, secrets, and IAM stay in one project.</li>
+            <li>Webhooks, cron, and Genkit jobs need a process with a stable URL and real timeouts — that is Cloud Run, not a page.</li>
+            <li>Independent deploy cadence without a second git remote.</li>
+            <li>AWS for the same jobs/wallets stack is a second bill, extra IAM, and extra latency to Firestore. Revisit only if a capability (not a preference) requires it.</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>When to move</h3>
+          <ul class="tight">
+            <li>Now: keep compute on Vercel. Move privileged writes into Server Actions with the Admin SDK.</li>
+            <li>Do not create empty <code>apps/api</code> or a Cloud Run service with no use-cases.</li>
+            <li>Extract to Cloud Run when webhooks and job/money mutations live in one server module that can boot as its own process.</li>
+            <li>Ignore <code>firebase.json</code> App Hosting (<code>studio</code>). That is leftover from Firebase Studio. Live remains Vercel.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      Extracted from <em>architecture-preflight-updated.html</em>, 28 Aug 2026. Sections kept: Proposed architecture, Where it runs (target). Original: <a class="issue" href="https://github.com/otsegun/Sieve_Copy">otsegun/Sieve_Copy</a>
+    </footer>
+  </div>
+</body>
+</html>

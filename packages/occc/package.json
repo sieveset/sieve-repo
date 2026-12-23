@@ -1,0 +1,16 @@
+{
+  "name": "@sieve/occc",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Overall Concordance Correlation Coefficient (OCCC) with confidence intervals. Ported unchanged from ssm/ssm.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./public-api.d.ts",
+      "default": "./index.ts"
+    }
+  },
+  "dependencies": {
+    "jstat": "^1.9.6"
+  }
+}
